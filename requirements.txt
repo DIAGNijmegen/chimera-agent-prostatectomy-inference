@@ -6,3 +6,7 @@
 # future rebuild can't drift onto a breaking pandas major (note: pandas is 3.x).
 pandas==3.0.2
 tqdm==4.67.3
+# orjson serializes the JSON companion next to each [960] latent .pt. Pinned to
+# the current stable wheel so the serialization path matches the maintainer's
+# notebook (and the already-submitted artifacts) byte-for-byte.
+orjson==3.11.9

@@ -15,9 +15,58 @@ thin argparse CLI that delegates to it.
 import argparse
 from pathlib import Path
 
+import numpy as np
+import orjson
 import torch
 
 NUM_FOLDS = 5
+
+
+def sanitize_json_content(obj):
+    """Recursively cast numpy scalars to plain Python types for JSON serialization.
+
+    This mirrors the maintainer's notebook ``sanitize_json_content`` exactly so the
+    emitted bytes match the already-submitted artifacts: numpy floats become
+    ``float``, numpy ints become ``int``, and arrays/lists/tuples become lists.
+    """
+    if isinstance(obj, dict):
+        return {k: sanitize_json_content(v) for k, v in obj.items()}
+    elif isinstance(obj, (list, tuple, np.ndarray)):
+        return [sanitize_json_content(v) for v in obj]
+    elif isinstance(obj, (str, int, bool, float)):
+        return obj
+    elif isinstance(obj, (np.float16, np.float32, np.float64)):
+        return float(obj)
+    elif isinstance(
+        obj,
+        (
+            np.uint8,
+            np.uint16,
+            np.uint32,
+            np.uint64,
+            np.int8,
+            np.int16,
+            np.int32,
+            np.int64,
+        ),
+    ):
+        return int(obj)
+    else:
+        return obj.__repr__()
+
+
+def write_json_file(*, location, features, title):
+    """Write the grand-challenge feature-vector wrapper as orjson bytes.
+
+    Builds ``[{"title": title, "features": features}]``, sanitizes numpy scalars to
+    plain Python types, then writes ``orjson.dumps`` raw bytes. This replicates the
+    maintainer's notebook serialization path so the JSON companion is byte-identical
+    to the already-submitted artifacts.
+    """
+    output_dict = [{"title": title, "features": features}]
+    content = sanitize_json_content(output_dict)
+    with open(location, "wb") as f:
+        f.write(orjson.dumps(content))
 
 
 def concat_fold_latents(folds_dir, output_dir, num_folds: int = NUM_FOLDS):
@@ -26,7 +75,9 @@ def concat_fold_latents(folds_dir, output_dir, num_folds: int = NUM_FOLDS):
     For every case discovered under ``folds_dir/fold-0/`` (the canonical set of
     sample ids), the per-fold latents are loaded in fold order ``0..num_folds-1``,
     each flattened to 1-D, concatenated, cast to float32, and written to
-    ``output_dir/<sample_id>.pt``. The per-fold inputs are left untouched.
+    ``output_dir/<sample_id>.pt``. A language-agnostic JSON companion is also
+    written to ``output_dir/<sample_id>.json`` (grand-challenge feature-vector
+    wrapper). The per-fold inputs are left untouched.
 
     Args:
         folds_dir: directory containing ``fold-{0..N-1}/<sample_id>.pt``.
@@ -62,6 +113,15 @@ def concat_fold_latents(folds_dir, output_dir, num_folds: int = NUM_FOLDS):
         out_path = output_dir / f"{sample_id}.pt"
         torch.save(latent, out_path)
         written.append(out_path)
+
+        # Language-agnostic JSON companion next to the .pt. Replicate the
+        # notebook path exactly: [960] tensor -> np.array(...) -> sanitize ->
+        # orjson.dumps, so the bytes match the already-submitted artifacts.
+        write_json_file(
+            location=out_path.with_suffix(".json"),
+            features=np.array(latent),
+            title="",
+        )
 
     return sorted(written)
 

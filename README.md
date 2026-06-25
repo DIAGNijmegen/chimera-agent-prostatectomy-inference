@@ -144,6 +144,7 @@ sample_id,image_path,mask_path
 ├── preview/                           # tissue-mask + tiling preview images
 ├── latents/
 │   ├── <case_id>.pt                   # deliverable: single [960] float32 WSI latent
+│   ├── <case_id>.json                 # language-agnostic JSON companion to the .pt
 │   └── folds/                         # per-fold latents, kept for provenance
 │       ├── fold-0/<case_id>.pt        # pooled WSI latent ([192]), per fold
 │       └── … fold-4/
@@ -157,6 +158,13 @@ latents (`latents/folds/fold-{0..4}/<case_id>.pt`) each flattened and then
 concatenated in fold order **0,1,2,3,4** into a single 1-D `float32` tensor of
 length **960** (5 × 192). The per-fold latents are retained under
 `latents/folds/` for provenance.
+
+`latents/<case_id>.json` is a language-agnostic companion to the `.pt`, written
+for consumers that read JSON rather than torch tensors. It is the
+grand-challenge feature-vector wrapper —
+`[{"title": "", "features": [<960 floats>]}]` — carrying the same 960 float32
+values as the `.pt` (widened to JSON numbers); `title` is the empty string (the
+`sample_id` is carried by the filename).
 
 Ensembling the risk across the five folds (e.g. averaging the
 `overall_survival_years`) is left to the downstream consumer.
