@@ -1,0 +1,8 @@
+# Extra deps for the BCR aggregator (inference path only).
+# torch / torchvision / numpy / pillow / einops are already provided by the
+# waticlems/slide2vec base image, so they are intentionally not pinned here —
+# the base image tag (waticlems/slide2vec:4.5.0) anchors the numerical stack.
+# These two are pinned to the versions present in the validated build, so a
+# future rebuild can't drift onto a breaking pandas major (note: pandas is 3.x).
+pandas==3.0.2
+tqdm==4.67.3
