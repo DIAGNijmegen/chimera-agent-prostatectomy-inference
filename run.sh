@@ -2,9 +2,10 @@
 #
 # CHIMERA Agent — Task 3: biochemical-recurrence (BCR) risk from prostatectomy H&E WSIs.
 #
-# Two-stage, fully-offline pipeline (all weights baked into the image at build time):
-#   1. slide2vec : tile each WSI @ 0.5 mpp and extract Prost40M hierarchical embeddings
-#   2. BCR model : 5-fold HViT MIL aggregator -> per-fold WSI latent + BCR risk prediction
+# Offline pipeline (all weights baked into the image at build time):
+#   1. slide2vec    — tile each WSI @ 0.5 mpp and extract Prost40M embeddings
+#   2. aggregator   — 5-fold HViT MIL head -> per-fold WSI latent + BCR risk
+#   3. post-process — concatenate the per-fold latents into the single deliverable latent
 #
 # by @clementgrisi
 set -euo pipefail
@@ -46,6 +47,14 @@ if [[ -n "${config_file:-}" ]]; then
 fi
 
 mkdir -p "$output_folder"
+
+# Prost40M is baked into the image's HF cache and loaded offline. Pin HF_HOME and offline
+# mode here so the caller's environment can't redirect them (e.g. a job exporting
+# HF_HOME=/tmp would point HF at an empty cache). Drop any inherited token, since
+# slide2vec would otherwise attempt a network login (Prost40M is public).
+export HF_HOME=/opt/app/hf-cache
+export HF_HUB_OFFLINE=1
+unset HF_TOKEN HUGGING_FACE_HUB_TOKEN
 
 # ---------------------------------------------------------------------------
 # Stage 1 — slide2vec: tiling + Prost40M hierarchical feature extraction
