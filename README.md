@@ -93,7 +93,7 @@ docker run --gpus all \
 - `-f` **(required)** — CSV manifest of slides to process (see I/O contract).
 - `-o` **(required)** — output folder (mounted, writable).
 - `-c` *(optional)* — alternative slide2vec config; defaults to the baked-in
-  `s2v-config.yaml`.
+  `slide2vec-config.yaml`.
 - `-h` — print usage.
 
 Paths inside the manifest must be resolvable **inside the container**, so mount the
@@ -158,7 +158,7 @@ downstream consumer.
 .
 ├── Dockerfile
 ├── run.sh                 # entrypoint: slide2vec → 5-fold BCR aggregation
-├── s2v-config.yaml        # slide2vec tiling + Prost40M config (0.5 mpp)
+├── slide2vec-config.yaml  # slide2vec tiling + Prost40M config (0.5 mpp)
 ├── requirements.txt       # extra aggregator deps (base image provides torch)
 ├── README.md
 ├── scripts/
@@ -166,7 +166,7 @@ downstream consumer.
 ├── resources/
 │   ├── SHA256SUMS         # checksums the build verifies the downloaded folds against
 │   └── folds/             # fold_0.pt … fold_4.pt — gitignored; fetched at build time
-└── bcr/                   # vendored aggregator, trimmed to the inference path
+└── aggregator/            # vendored aggregator, trimmed to the inference path
     ├── inference.py       #   (from DIAGNijmegen/LEOPARD-challenge-baseline)
     └── source/
 ```
