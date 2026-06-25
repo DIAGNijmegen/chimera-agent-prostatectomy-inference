@@ -1,13 +1,9 @@
 # CHIMERA Agent — Task 3: BCR risk from prostatectomy H&E WSIs.
 #
-# Portable, self-contained image: both the slide2vec feature extractor (from the
-# base image) and the BCR aggregator weights (5 CV folds, COPYed below) are baked
-# in, so the container runs fully offline and can be handed to external partners
-# to run on their own data without network access or credentials at runtime.
-#
-# Base image bundles the slide2vec tiling + Prost40M feature-extraction stack
-# (torch/torchvision, ASAP, openslide, einops, ...). We only add the lightweight
-# aggregator code + its weights on top.
+# Self-contained, offline image. The base image provides the slide2vec tiling +
+# Prost40M feature-extraction stack; this layer adds the BCR aggregator together with
+# the Prost40M and CV-fold weights, all baked in so the container runs with no network
+# access or credentials at runtime.
 FROM waticlems/slide2vec:4.5.0
 
 # expose ports for optional interactive debugging (ssh / jupyter)
@@ -19,17 +15,41 @@ WORKDIR /opt/app
 # slide2vec configuration (tiling @ 0.5 mpp + Prost40M hierarchical embeddings)
 COPY --chown=user:user slide2vec-config.yaml ./slide2vec-config.yaml
 
+# Prost40M feature-extractor weights (slide2vec loads hf-hub:waticlems/Prost40M via timm),
+# baked into an app-owned HF cache at build time, pinned to a commit, and loaded offline.
+# The cache lives under /opt/app rather than the default ~/.cache/huggingface because the
+# runtime overmounts /home/user; /opt/app is root-owned, so it is created and chowned
+# first. refs/main is set to the pinned commit so slide2vec's runtime request for the
+# "main" revision resolves from the cache. run.sh re-exports HF_HOME to this path so a
+# caller-provided HF_HOME cannot redirect it.
+ENV HF_HOME=/opt/app/hf-cache
+USER root
+RUN mkdir -p "$HF_HOME" && chown user:user "$HF_HOME"
+USER user
+RUN python -c "import pathlib; from huggingface_hub import snapshot_download; \
+    repo='waticlems/Prost40M'; pin='8df05a3c912d74315e49ffc0a900bd7f3e3fb9d5'; \
+    snap=pathlib.Path(snapshot_download(repo, revision=pin)); \
+    refs=snap.parent.parent/'refs'; refs.mkdir(parents=True, exist_ok=True); \
+    (refs/'main').write_text(pin)"
+ENV HF_HUB_OFFLINE=1 \
+    TRANSFORMERS_OFFLINE=1
+
+# slide2vec logs in to Hugging Face at startup (cli.py -> hf_login), which breaks offline
+# use (a whoami network call, or an interactive token prompt). Prost40M is public and
+# cached, so disable the call; the grep asserts the patch applied. run.sh also unsets
+# HF_TOKEN to skip the separate token-gated login in slide2vec's model loader.
+RUN sed -i 's/^\( *\)hf_login()/\1pass  # offline: Prost40M is public + cached, no login needed/' \
+      /opt/app/slide2vec/cli.py && \
+    ! grep -qE '^[[:space:]]*hf_login\(\)' /opt/app/slide2vec/cli.py
+
 # vendored BCR aggregator, trimmed to the inference path
 # (cleaned from DIAGNijmegen/LEOPARD-challenge-baseline)
 COPY --chown=user:user aggregator ./aggregator
 
-# Aggregator weights: Prost40M MIL head, trained on RUMC+TCGA @ 0.5 mpp
-# (run id r1sj6vtz), 5 cross-validation folds (~13 MB each).
-#
-# Fetched from a GitHub release at BUILD time (so they never live in git, and no
-# Git LFS), then verified against resources/SHA256SUMS. The build host needs
-# network access; the resulting image runs fully offline. Pin a different release
-# with --build-arg WEIGHTS_RELEASE=<tag>.
+# BCR aggregator weights (Prost40M MIL head, run id r1sj6vtz, 5 CV folds). Fetched from a
+# GitHub release at build time and verified against resources/SHA256SUMS, so they stay out
+# of git (no Git LFS) and the image is self-contained. Override the release tag with
+# --build-arg WEIGHTS_RELEASE=<tag>.
 ARG WEIGHTS_REPO=DIAGNijmegen/chimera-agent-prostatectomy-inference
 ARG WEIGHTS_RELEASE=weights-v1
 COPY --chown=user:user resources/SHA256SUMS ./resources/SHA256SUMS
@@ -43,9 +63,13 @@ RUN mkdir -p resources/folds && \
     sha256sum -c resources/SHA256SUMS && \
     echo "all fold weights verified"
 
-# extra Python deps for the aggregator (base image already provides torch/torchvision)
+# Aggregator Python deps (the base image already provides torch/torchvision/numpy).
+# Installed as root so they land in the global site-packages: as USER user, pip falls
+# back to a --user install under /home/user/.local, which the runtime overmount discards.
 COPY --chown=user:user requirements.txt ./requirements.txt
+USER root
 RUN python -m pip install --no-cache-dir -r requirements.txt
+USER user
 
 # entrypoint orchestrates the two stages; see run.sh -h for usage
 COPY --chown=user:user run.sh ./run.sh
