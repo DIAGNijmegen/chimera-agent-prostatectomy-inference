@@ -1,0 +1,22 @@
+csv:
+
+output_dir: "output"
+
+tiling:
+  backend: "asap"
+  params:
+    requested_spacing_um: 0.5
+    tolerance: 0.05
+    requested_tile_size_px: 256
+    requested_region_size_px: 2048
+    tissue_threshold: 0.1
+  filter_params:
+    ref_tile_size: 224
+  preview:
+    save_mask_preview: false
+    save_tiling_preview: false
+
+model:
+  name: "prost40m"
+  batch_size: 32
+  allow_non_recommended_settings: true

@@ -216,3 +216,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Model weights — distributed via GitHub releases, downloaded at Docker build time
+# (see Dockerfile / scripts/publish_weights.sh). Never commit them to git.
+resources/folds/
+*.pt
