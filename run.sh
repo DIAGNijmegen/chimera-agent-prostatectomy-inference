@@ -84,10 +84,17 @@ for fold in "${folds[@]}"; do
     --features-dim 384 \
     --nbins 4
 
-  # collect this fold's outputs
-  mkdir -p "${output_folder}/latents/fold-${fold}"
-  cp /output/latents/*.pt "${output_folder}/latents/fold-${fold}/."
+  # collect this fold's outputs (per-fold latents kept for provenance, under folds/)
+  mkdir -p "${output_folder}/latents/folds/fold-${fold}"
+  cp /output/latents/*.pt "${output_folder}/latents/folds/fold-${fold}/."
   cp /output/predictions.csv "${output_folder}/predictions/fold-${fold}.csv"
 done
+
+# ---------------------------------------------------------------------------
+# Stage 3 — post-process: concatenate the five per-fold WSI latents into the
+#   single deliverable latent per case (fold 0->4, flattened, float32, [960]).
+#   Per-fold latents stay under latents/folds/ for provenance.
+# ---------------------------------------------------------------------------
+python postprocess.py --latents-dir "${output_folder}/latents"
 
 echo "Done. Outputs written to ${output_folder}"
