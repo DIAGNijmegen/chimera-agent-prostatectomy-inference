@@ -8,6 +8,7 @@ latents into the single ``[960]`` float32 deliverable latent per case.
 import sys
 from pathlib import Path
 
+import orjson
 import torch
 
 # make ``aggregator/`` importable so ``import postprocess`` works regardless of cwd
@@ -103,3 +104,52 @@ def test_casts_non_float32_inputs_to_float32(tmp_path):
         [tensors[(sample_id, fold)].flatten() for fold in range(NUM_FOLDS)], dim=0
     ).to(torch.float32)
     assert torch.equal(result, expected)
+
+
+def test_json_companion_written_for_each_case(tmp_path):
+    folds_dir = tmp_path / "latents" / "folds"
+    out_dir = tmp_path / "latents"
+    sample_ids = ["1100_4", "2200_1"]
+    _make_folds(folds_dir, sample_ids)
+
+    concat_fold_latents(folds_dir, out_dir)
+
+    for sample_id in sample_ids:
+        json_path = out_dir / f"{sample_id}.json"
+        assert json_path.is_file()
+        assert (out_dir / f"{sample_id}.pt").is_file()
+
+
+def test_json_companion_is_grand_challenge_feature_wrapper(tmp_path):
+    folds_dir = tmp_path / "latents" / "folds"
+    out_dir = tmp_path / "latents"
+    sample_id = "1100_4"
+    _make_folds(folds_dir, [sample_id])
+
+    concat_fold_latents(folds_dir, out_dir)
+
+    content = orjson.loads((out_dir / f"{sample_id}.json").read_bytes())
+
+    assert isinstance(content, list)
+    assert len(content) == 1
+    element = content[0]
+    assert element["title"] == ""
+    assert len(element["features"]) == CONCAT_DIM
+
+
+def test_json_features_roundtrip_to_pt_values(tmp_path):
+    folds_dir = tmp_path / "latents" / "folds"
+    out_dir = tmp_path / "latents"
+    sample_id = "1100_4"
+    _make_folds(folds_dir, [sample_id])
+
+    concat_fold_latents(folds_dir, out_dir)
+
+    content = orjson.loads((out_dir / f"{sample_id}.json").read_bytes())
+    features = content[0]["features"]
+
+    pt_values = torch.load(out_dir / f"{sample_id}.pt").tolist()
+
+    # both derive from the same float32 tensor; the JSON path goes through
+    # float(np.float32(x)), which is the same value tolist() yields -> exact.
+    assert features == pt_values
