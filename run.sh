@@ -18,7 +18,7 @@ display_help() {
    echo "options:"
    echo "  -f   CSV manifest listing the slides to process (required)"
    echo "  -o   output folder (required)"
-   echo "  -c   slide2vec configuration file (optional; defaults to the baked-in s2v-config.yaml)"
+   echo "  -c   slide2vec configuration file (optional; defaults to the baked-in slide2vec-config.yaml)"
    echo "  -h   show this help and exit"
    echo
 }
@@ -40,7 +40,7 @@ if [[ -z "${csv:-}" || -z "${output_folder:-}" ]]; then
     exit 1
 fi
 
-config="${APP_DIR}/s2v-config.yaml"
+config="${APP_DIR}/slide2vec-config.yaml"
 if [[ -n "${config_file:-}" ]]; then
   config="$config_file"
 fi
@@ -71,7 +71,7 @@ cp output/hierarchical_embeddings/*.pt /input/features/.
 # Stage 2 — BCR prediction: 5-fold HViT MIL aggregator
 #   model: Prost40M aggregator, trained on RUMC+TCGA @ 0.5 mpp (run id r1sj6vtz)
 # ---------------------------------------------------------------------------
-cd "${APP_DIR}/bcr"
+cd "${APP_DIR}/aggregator"
 mkdir -p /output "${output_folder}/predictions"
 
 folds=(0 1 2 3 4)

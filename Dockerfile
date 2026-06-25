@@ -17,11 +17,11 @@ USER user
 WORKDIR /opt/app
 
 # slide2vec configuration (tiling @ 0.5 mpp + Prost40M hierarchical embeddings)
-COPY --chown=user:user s2v-config.yaml ./s2v-config.yaml
+COPY --chown=user:user slide2vec-config.yaml ./slide2vec-config.yaml
 
 # vendored BCR aggregator, trimmed to the inference path
 # (cleaned from DIAGNijmegen/LEOPARD-challenge-baseline)
-COPY --chown=user:user bcr ./bcr
+COPY --chown=user:user aggregator ./aggregator
 
 # Aggregator weights: Prost40M MIL head, trained on RUMC+TCGA @ 0.5 mpp
 # (run id r1sj6vtz), 5 cross-validation folds (~13 MB each).
