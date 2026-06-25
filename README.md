@@ -30,6 +30,7 @@ manifest.csv (sample_id, image_path[, mask_path])
   └─ slide2vec: tile @ 0.5 mpp → Prost40M hierarchical embeddings (.pt per case)
      └─ HViT MIL aggregator ×5 folds
         └─ per-fold: WSI latent (.pt) + BCR risk (predictions.csv)
+           └─ post-process: concat the 5 per-fold [192] latents → single [960] latent (.pt per case)
 ```
 
 ## The model
@@ -138,19 +139,27 @@ sample_id,image_path,mask_path
 
 ```
 <output_folder>/
-├── manifest.csv                 # copy of the input manifest actually used
-├── tiles/                       # slide2vec tiling coordinates
-├── preview/                     # tissue-mask + tiling preview images
+├── manifest.csv                       # copy of the input manifest actually used
+├── tiles/                             # slide2vec tiling coordinates
+├── preview/                           # tissue-mask + tiling preview images
 ├── latents/
-│   ├── fold-0/<case_id>.pt      # pooled WSI latent, per fold
-│   └── … fold-4/
+│   ├── <case_id>.pt                   # deliverable: single [960] float32 WSI latent
+│   └── folds/                         # per-fold latents, kept for provenance
+│       ├── fold-0/<case_id>.pt        # pooled WSI latent ([192]), per fold
+│       └── … fold-4/
 └── predictions/
-    ├── fold-0.csv               # case_id, overall_survival_years, nregion, processing_time
+    ├── fold-0.csv                     # case_id, overall_survival_years, nregion, processing_time
     └── … fold-4.csv
 ```
 
-Ensembling across the five folds (e.g. averaging the risk) is left to the
-downstream consumer.
+`latents/<case_id>.pt` is the deliverable latent: the five per-fold `[192]` WSI
+latents (`latents/folds/fold-{0..4}/<case_id>.pt`) each flattened and then
+concatenated in fold order **0,1,2,3,4** into a single 1-D `float32` tensor of
+length **960** (5 × 192). The per-fold latents are retained under
+`latents/folds/` for provenance.
+
+Ensembling the risk across the five folds (e.g. averaging the
+`overall_survival_years`) is left to the downstream consumer.
 
 ## Layout
 
@@ -168,7 +177,9 @@ downstream consumer.
 │   └── folds/             # fold_0.pt … fold_4.pt — gitignored; fetched at build time
 └── aggregator/            # vendored aggregator, trimmed to the inference path
     ├── inference.py       #   (from DIAGNijmegen/LEOPARD-challenge-baseline)
-    └── source/
+    ├── postprocess.py     #   concat per-fold latents -> single [960] deliverable
+    ├── source/
+    └── tests/             #   pytest unit tests (no GPU/weights needed)
 ```
 
 ## Open items
